@@ -1,0 +1,333 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+
+Description: >
+  Aula Cloud - Proyecto Final Cloud Computing (UDEA 2026).
+  Plataforma educativa serverless: frontend estatico en S3 + CloudFront, API Gateway HTTP API
+  con una funcion Lambda, DynamoDB, VPC con subred publica y una instancia EC2 como evidencia de IaaS.
+
+Parameters:
+  MiIpCidr:
+    Type: String
+    Default: ""
+    Description: Tu IP publica en formato CIDR (ej. 190.1.2.3/32) para permitir SSH. Vacio = sin SSH.
+
+  NombreLlave:
+    Type: String
+    Default: ""
+    Description: Nombre del key pair para SSH (opcional).
+
+  TipoInstancia:
+    Type: String
+    Default: t3.micro
+    AllowedValues:
+      - t3.micro
+      - t3.small
+    Description: Tipo de instancia EC2 (t3.micro entra en la capa gratuita).
+
+Conditions:
+  TieneLlave: !Not [!Equals [!Ref NombreLlave, ""]]
+  TieneSsh: !Not [!Equals [!Ref MiIpCidr, ""]]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Handler: app.lambda_handler
+    Timeout: 15
+    MemorySize: 512
+    Architectures:
+      - arm64
+
+Resources:
+
+  # ------------------------------------------------------------------
+  # Base de datos
+  # ------------------------------------------------------------------
+  TablaPlataforma:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: plataforma
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
+
+  # ------------------------------------------------------------------
+  # Frontend: bucket privado + CloudFront con OAC
+  # ------------------------------------------------------------------
+  BucketFrontend:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "aula-cloud-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  ControlAccesoOrigen:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "oac-${AWS::StackName}"
+        Description: Acceso privado de CloudFront al bucket del frontend
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  Distribucion:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub "Aula Cloud - ${AWS::StackName}"
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: origen-s3
+            DomainName: !GetAtt BucketFrontend.RegionalDomainName
+            OriginAccessControlId: !GetAtt ControlAccesoOrigen.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: origen-s3
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+        Restrictions:
+          GeoRestriction:
+            RestrictionType: none
+
+  PoliticaBucketFrontend:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BucketFrontend
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PermitirSoloCloudFront
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "arn:aws:s3:::${BucketFrontend}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribucion}"
+
+  # ------------------------------------------------------------------
+  # Red: VPC con subred publica (IaaS)
+  # ------------------------------------------------------------------
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-vpc"
+
+  SubredPublica:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-subred-publica"
+
+  PuertaEnlace:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-igw"
+
+  ConexionPuertaEnlace:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref PuertaEnlace
+
+  TablaRutas:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-rt-publica"
+
+  RutaInternet:
+    Type: AWS::EC2::Route
+    DependsOn: ConexionPuertaEnlace
+    Properties:
+      RouteTableId: !Ref TablaRutas
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref PuertaEnlace
+
+  AsociacionRuta:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubredPublica
+      RouteTableId: !Ref TablaRutas
+
+  GrupoSeguridad:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Permite HTTP publico y SSH solo desde la IP indicada
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - !If
+          - TieneSsh
+          - IpProtocol: tcp
+            FromPort: 22
+            ToPort: 22
+            CidrIp: !Ref MiIpCidr
+          - !Ref "AWS::NoValue"
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+      SecurityGroupEgress:
+        - IpProtocol: "-1"
+          CidrIp: 0.0.0.0/0
+
+  Instancia:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
+      InstanceType: !Ref TipoInstancia
+      SubnetId: !Ref SubredPublica
+      SecurityGroupIds:
+        - !Ref GrupoSeguridad
+      KeyName: !If [TieneLlave, !Ref NombreLlave, !Ref "AWS::NoValue"]
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          dnf install -y httpd
+          cat > /var/www/html/index.html <<'HTML'
+          <!DOCTYPE html>
+          <html lang="es"><head><meta charset="utf-8"><title>Servidor IaaS</title></head>
+          <body style="font-family:sans-serif;background:#0b1220;color:#e8eefc;padding:48px">
+            <h1>Servidor IaaS de Aula Cloud</h1>
+            <p>Instancia EC2 en una subred publica de la VPC.</p>
+            <p>Cloud Computing - UDEA 2026</p>
+          </body></html>
+          HTML
+          systemctl enable --now httpd
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-ec2"
+
+  # ------------------------------------------------------------------
+  # API serverless (una sola funcion enruta todo)
+  # ------------------------------------------------------------------
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowHeaders:
+          - content-type
+          - authorization
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+
+  FuncionApi:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-api"
+      CodeUri: ../backend/api/
+      Environment:
+        Variables:
+          TABLA: !Ref TablaPlataforma
+          ORIGEN: "*"
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:Query
+              Resource: !GetAtt TablaPlataforma.Arn
+      Events:
+        TodasLasRutas:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /{proxy+}
+            Method: ANY
+
+# ----------------------------------------------------------------------
+# Salidas
+# ----------------------------------------------------------------------
+Outputs:
+  ApiUrl:
+    Description: URL base de la API (copiar en frontend/js/config.js)
+    Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"
+
+  BucketFrontend:
+    Description: Bucket donde se publica el frontend
+    Value: !Ref BucketFrontend
+
+  DistribucionId:
+    Description: ID de la distribucion de CloudFront (para invalidaciones)
+    Value: !GetAtt Distribucion.Id
+
+  UrlSitio:
+    Description: URL publica del sitio (dominio gratuito de CloudFront)
+    Value: !Sub "https://${Distribucion.DomainName}"
+
+  IpInstancia:
+    Description: IP publica de la instancia EC2
+    Value: !GetAtt Instancia.PublicIp
+
+  TablaPlataforma:
+    Description: Nombre de la tabla DynamoDB
+    Value: !Ref TablaPlataforma
+
+  VpcId:
+    Description: ID de la VPC creada
+    Value: !Ref Vpc

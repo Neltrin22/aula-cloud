@@ -1,0 +1,87 @@
+<mxfile host="app.diagrams.net" agent="aula-cloud" version="24.7.17">
+  <diagram id="arquitectura" name="Arquitectura">
+    <mxGraphModel dx="1422" dy="798" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="docente" value="Docente&#10;(navegador)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="130" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="estudiante" value="Estudiante&#10;(navegador)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="40" y="150" width="130" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="cf" value="CloudFront&#10;HTTPS + caché&#10;*.cloudfront.net" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="250" y="100" width="170" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s3front" value="S3 frontend&#10;privado + OAC&#10;SPA (HTML/CSS/JS)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="500" y="60" width="180" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="api" value="API Gateway&#10;HTTP API&#10;ANY /{proxy+}" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="500" y="200" width="180" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="lambda" value="Lambda &quot;api&quot;&#10;Python 3.12 · arm64&#10;auth + reglas de negocio" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="500" y="330" width="180" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="dynamo" value="DynamoDB&#10;plataforma&#10;single-table" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="790" y="330" width="170" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="cw" value="CloudWatch&#10;logs + métricas" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="790" y="450" width="170" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="iam" value="IAM&#10;rol de ejecución&#10;(4 acciones)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="790" y="210" width="170" height="66" as="geometry" />
+        </mxCell>
+
+        <mxCell id="vpc" value="VPC 10.0.0.0/16 · subred pública 10.0.1.0/24 · IGW" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=none;strokeColor=#666666;verticalAlign=top;fontSize=12;fontColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="40" y="540" width="460" height="200" as="geometry" />
+        </mxCell>
+
+        <mxCell id="ec2" value="EC2 t3.micro&#10;Amazon Linux 2023&#10;httpd (IaaS)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="150" y="610" width="200" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e1" value="HTTPS" style="endArrow=block;html=1;rounded=0;exitX=1;exitY=0.5;entryX=0;entryY=0.25;" edge="1" parent="1" source="docente" target="cf">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e2" value="HTTPS" style="endArrow=block;html=1;rounded=0;exitX=1;exitY=0.5;entryX=0;entryY=0.75;" edge="1" parent="1" source="estudiante" target="cf">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e3" value="OAC (bucket privado)" style="endArrow=block;html=1;rounded=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="cf" target="s3front">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e4" value="fetch JSON + Bearer token" style="endArrow=block;html=1;rounded=0;dashed=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="s3front" target="api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e5" value="invoca" style="endArrow=block;html=1;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="api" target="lambda">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e6" value="GetItem / PutItem / Query" style="endArrow=block;html=1;rounded=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="lambda" target="dynamo">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e7" value="logs" style="endArrow=block;html=1;rounded=0;dashed=1;exitX=1;exitY=0.8;entryX=0;entryY=0.5;" edge="1" parent="1" source="lambda" target="cw">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="e8" value="permisos" style="endArrow=block;html=1;rounded=0;dashed=1;exitX=1;exitY=0.2;entryX=0.5;entryY=1;" edge="1" parent="1" source="lambda" target="iam">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

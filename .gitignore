@@ -1,0 +1,27 @@
+# Credenciales y secretos
+.env
+.aws/
+*.pem
+*.ppk
+credentials*
+accessKeys*
+
+# Artefactos de despliegue
+infra/packaged.yaml
+infra/parametros.json
+samconfig.toml
+.aws-sam/
+
+# Terraform (si se usa más adelante)
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Sistema
+.DS_Store
+Thumbs.db
