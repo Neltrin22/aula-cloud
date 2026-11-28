@@ -18,8 +18,8 @@ Aula Cloud es una plataforma educativa: el docente crea cursos y actividades int
 | VPC con subred pública | VPC 10.0.0.0/16 + subred 10.0.1.0/24 + IGW |
 | IAM y mínimo privilegio | Un rol creado automáticamente con solo las 4 acciones de DynamoDB que usa |
 | Flujo formulario → API → almacenamiento → respuesta | Registro, cursos, actividades y entregas |
-| CloudWatch | Logs y métricas de la función, más dashboard |
-| Calculadora de costos | Fase 7 |
+| CloudWatch | Logs JSON (retención 14 días), alarma de errores y dashboard creados por IaC |
+| Calculadora de costos | Captura de AWS Pricing Calculator (`12-pricing-calculator.png`) + AWS Budgets |
 
 > **Sobre IAM:** es gratis. Los usuarios, roles y políticas no tienen costo; lo que costaba era el dominio y la hosted zone de Route 53, y eso ya se eliminó. No tienes que crear roles a mano: CloudFormation crea el rol de la Lambda con permisos mínimos.
 
@@ -107,7 +107,15 @@ Puedes dejar `MiIpCidr` vacío (sin SSH) o poner tu IP. Para saberla: https://ch
 
 ---
 
-## Fase 3 — Desplegar (25 min)
+## Fase 3 y 4 — Desplegar backend + publicar frontend
+
+Opción recomendada (todo automatizado en un solo comando):
+
+```powershell
+.\deploy.ps1
+```
+
+O paso a paso con AWS CLI:
 
 ```powershell
 $CUENTA = (aws sts get-caller-identity --query Account --output text)
@@ -232,29 +240,30 @@ Vuelve a la sesión del docente:
 ### 5.6 Verificar en AWS
 
 - **DynamoDB** → tabla `plataforma` → items con `USER#`, `COURSE#`, `ACT#`, `SUB#`.
-- **CloudWatch** → `/aws/lambda/aula-cloud-api` → logs de cada petición.
-- **CloudFront** → distribución con estado *Deployed*.
+- **CloudWatch** → Log group `/aws/lambda/aula-cloud-api-logs` (logs JSON con latencia), alarma `aula-cloud-errores-api` y dashboard `aula-cloud`.
+- **CloudFront** → distribución con estado *Deployed* y CORS validado.
+- **AWS Pricing Calculator** → https://calculator.aws → arma la estimación mensual (~US$1.09/mes) y toma captura.
 
 ---
 
 ## Fase 6 — Evidencias (30 min)
 
-Guarda en `docs\evidencias\`:
+Guarda en `docs\evidencias\` con estos nombres exactos (ya enlazados en `docs\documento-tecnico.md`):
 
-| # | Evidencia | Captura |
+| Archivo | Evidencia | Qué mostrar |
 |---|---|---|
-| 1 | Login / registro | Pantalla de acceso con el diseño |
-| 2 | Panel del docente | Cursos y formulario de creación |
-| 3 | Curso con código | Código de invitación visible |
-| 4 | Editor de quiz | Preguntas y opción correcta marcada |
-| 5 | Panel del estudiante | Curso con actividad pendiente |
-| 6 | Quiz respondido | Nota automática y revisión |
-| 7 | Calificación manual | Formulario de nota y feedback |
-| 8 | DynamoDB | Items `SUB#` con nota |
-| 9 | CloudFront + S3 | Distribución y bucket |
-| 10 | EC2 y VPC | Instancia running + subred pública |
-| 11 | CloudWatch | Logs y métricas |
-| 12 | Presupuesto | AWS Budgets de 10 USD |
+| `01-login.png` | Login / registro | Pantalla de acceso (puedes mostrar también el modo oscuro) |
+| `02-panel-docente.png` | Panel del docente | Cursos con acentos de color y formulario de creación |
+| `03-curso-codigo.png` | Curso con código | Código de invitación visible en la cabecera |
+| `04-editor-quiz.png` | Editor de quiz | Preguntas configuradas y opción correcta marcada |
+| `05-panel-estudiante.png` | Curso vista estudiante | KPIs de progreso del curso y actividad pendiente |
+| `06-quiz-calificado.png` | Quiz calificado | Anillo porcentual SVG, nota automática y revisión |
+| `07-calificacion-manual.png` | Calificación docente | KPIs del grupo + acordeón desplegado con nota y feedback |
+| `08-dynamodb-items.png` | DynamoDB | Ítems `USER#`, `COURSE#`, `ACT#`, `SUB#` en `plataforma` |
+| `09-cloudfront-s3.png` | CloudFront + S3 | Distribución activa y bloqueo público del bucket |
+| `10-ec2-vpc.png` | EC2 y VPC | Página web oscura del nodo EC2 (IMDSv2) + consola VPC |
+| `11-cloudwatch.png` | CloudWatch | Dashboard `aula-cloud` de 4 paneles + logs JSON |
+| `12-pricing-calculator.png` | Calculadora de costos | Estimación mensual en **AWS Pricing Calculator** (requisito del PDF) |
 
 ---
 

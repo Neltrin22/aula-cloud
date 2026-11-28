@@ -22,6 +22,9 @@ __pycache__/
 *.pyc
 .venv/
 
-# Sistema
+# Sistema y herramientas locales
 .DS_Store
 Thumbs.db
+.sf/
+.sfdx/
+*.zip

@@ -39,12 +39,14 @@ ALFABETO_CODIGO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 tabla = boto3.resource("dynamodb").Table(TABLA)
 
-CABECERAS = {
-    "Access-Control-Allow-Origin": ORIGEN,
+CABECERAS_BASE = {
     "Access-Control-Allow-Headers": "Content-Type,Authorization",
     "Access-Control-Allow-Methods": "OPTIONS,GET,POST",
     "Content-Type": "application/json",
+    "X-Content-Type-Options": "nosniff",
 }
+
+_ORIGEN_ACTUAL = ORIGEN
 
 PATRON_CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -61,10 +63,36 @@ class ErrorApi(Exception):
 # ----------------------------------------------------------------------
 # Utilidades generales
 # ----------------------------------------------------------------------
+def _resolver_origen(event):
+    if ORIGEN == "*":
+        return "*"
+    cabeceras = event.get("headers") or {}
+    recibido = ""
+    for clave, valor in cabeceras.items():
+        if clave.lower() == "origin":
+            recibido = (valor or "").strip()
+            break
+    if recibido and (
+        recibido == ORIGEN
+        or recibido.startswith("http://localhost:")
+        or recibido.startswith("http://127.0.0.1:")
+    ):
+        return recibido
+    return ORIGEN
+
+
+def _cabeceras_respuesta():
+    cabeceras = dict(CABECERAS_BASE)
+    cabeceras["Access-Control-Allow-Origin"] = _ORIGEN_ACTUAL
+    if _ORIGEN_ACTUAL != "*":
+        cabeceras["Vary"] = "Origin"
+    return cabeceras
+
+
 def responder(codigo, cuerpo):
     return {
         "statusCode": codigo,
-        "headers": CABECERAS,
+        "headers": _cabeceras_respuesta(),
         "body": json.dumps(_normalizar(cuerpo), ensure_ascii=False),
     }
 
@@ -116,14 +144,25 @@ def obtener(pk, sk):
 
 
 def consultar(pk, prefijo):
-    respuesta = tabla.query(
-        KeyConditionExpression=Key("pk").eq(pk) & Key("sk").begins_with(prefijo)
-    )
-    return respuesta.get("Items", [])
+    items = []
+    argumentos = {
+        "KeyConditionExpression": Key("pk").eq(pk) & Key("sk").begins_with(prefijo)
+    }
+    while True:
+        respuesta = tabla.query(**argumentos)
+        items.extend(respuesta.get("Items", []))
+        siguiente = respuesta.get("LastEvaluatedKey")
+        if not siguiente:
+            break
+        argumentos["ExclusiveStartKey"] = siguiente
+    return items
 
 
 def a_datetime(texto):
-    return datetime.fromisoformat(texto.replace("Z", "+00:00"))
+    fecha = datetime.fromisoformat(str(texto).replace("Z", "+00:00"))
+    if fecha.tzinfo is None:
+        fecha = fecha.replace(tzinfo=timezone.utc)
+    return fecha
 
 
 # ----------------------------------------------------------------------
@@ -210,7 +249,8 @@ def sesion(event):
             autorizacion = valor or ""
             break
 
-    token = autorizacion.replace("Bearer", "").strip()
+    prefijo = "bearer "
+    token = autorizacion[len(prefijo):].strip() if autorizacion.lower().startswith(prefijo) else ""
     payload = verificar_token(token) if token else None
 
     if not payload:
@@ -697,11 +737,18 @@ def entregar(event, curso_id, actividad_id):
             raise ErrorApi(400, "Responde al menos una pregunta.")
 
         mapa = {}
-        for respuesta in respuestas:
+        respuestas_limpias = []
+        for respuesta in respuestas[: max(len(preguntas), 30)]:
+            if not isinstance(respuesta, dict):
+                continue
             try:
-                mapa[int(respuesta.get("indice"))] = str(respuesta.get("valor", ""))
+                idx = int(respuesta.get("indice"))
             except (TypeError, ValueError):
                 continue
+            valor_str = str(respuesta.get("valor", ""))[:2000]
+            mapa[idx] = valor_str
+            respuestas_limpias.append({"indice": idx, "valor": valor_str})
+        respuestas = respuestas_limpias
 
         for indice, pregunta in enumerate(preguntas):
             if pregunta.get("tipo") == "abierta" or pregunta.get("correcta") is None:
@@ -792,9 +839,25 @@ def calificar(event, curso_id, actividad_id):
 
 
 # ----------------------------------------------------------------------
-# Enrutador
 # ----------------------------------------------------------------------
+# Salud y Enrutador
+# ----------------------------------------------------------------------
+def estado_salud():
+    return responder(
+        200,
+        {
+            "ok": True,
+            "servicio": "aula-cloud-api",
+            "estado": "operativo",
+            "region": os.environ.get("AWS_REGION", "us-east-1"),
+            "timestamp": ahora_iso(),
+        },
+    )
+
+
 RUTAS = [
+    ("GET", r"^/$", lambda e, p: estado_salud()),
+    ("GET", r"^/health$", lambda e, p: estado_salud()),
     ("POST", r"^/auth/register$", lambda e, p: registrar(e)),
     ("POST", r"^/auth/login$", lambda e, p: iniciar_sesion(e)),
     ("GET", r"^/auth/me$", lambda e, p: mi_perfil(e)),
@@ -812,12 +875,30 @@ RUTAS = [
 ]
 
 
+def _registrar_log(nivel, metodo, ruta, codigo, inicio, context, detalle=None):
+    evento_log = {
+        "nivel": nivel,
+        "metodo": metodo,
+        "ruta": ruta,
+        "status": codigo,
+        "duracion_ms": round((time.perf_counter() - inicio) * 1000, 2),
+        "request_id": getattr(context, "aws_request_id", "-"),
+    }
+    if detalle:
+        evento_log["detalle"] = detalle
+    print(json.dumps(evento_log, ensure_ascii=False))
+
+
 def lambda_handler(event, context):
+    global _ORIGEN_ACTUAL
+    inicio = time.perf_counter()
+    _ORIGEN_ACTUAL = _resolver_origen(event)
+
     metodo = (event.get("requestContext", {}).get("http", {}).get("method") or "GET").upper()
     ruta = event.get("rawPath") or "/"
 
     if metodo == "OPTIONS":
-        return {"statusCode": 204, "headers": CABECERAS, "body": ""}
+        return {"statusCode": 204, "headers": _cabeceras_respuesta(), "body": ""}
 
     try:
         for metodo_ruta, patron, manejador in RUTAS:
@@ -825,13 +906,18 @@ def lambda_handler(event, context):
                 continue
             coincidencia = re.match(patron, ruta)
             if coincidencia:
-                return manejador(event, coincidencia.groups())
+                respuesta = manejador(event, coincidencia.groups())
+                _registrar_log("INFO", metodo, ruta, respuesta.get("statusCode", 200), inicio, context)
+                return respuesta
 
         raise ErrorApi(404, f"Ruta no encontrada: {metodo} {ruta}")
 
     except ErrorApi as error:
+        nivel = "WARN" if error.codigo < 500 else "ERROR"
+        _registrar_log(nivel, metodo, ruta, error.codigo, inicio, context, error.mensaje)
         return responder(error.codigo, {"ok": False, "error": error.mensaje})
 
-    except Exception:
+    except Exception as exc:
         traceback.print_exc()
+        _registrar_log("ERROR", metodo, ruta, 500, inicio, context, str(exc))
         return responder(500, {"ok": False, "error": "Ocurrió un error inesperado."})

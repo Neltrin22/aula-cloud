@@ -3,8 +3,9 @@ Transform: AWS::Serverless-2016-10-31
 
 Description: >
   Aula Cloud - Proyecto Final Cloud Computing (UDEA 2026).
-  Plataforma educativa serverless: frontend estatico en S3 + CloudFront, API Gateway HTTP API
-  con una funcion Lambda, DynamoDB, VPC con subred publica y una instancia EC2 como evidencia de IaaS.
+  Plataforma educativa serverless: frontend estatico en S3 + CloudFront (OAC), API Gateway HTTP API
+  con una funcion Lambda, DynamoDB, observabilidad en CloudWatch (LogGroup, Alarma y Dashboard),
+  VPC con subred publica y una instancia EC2 como evidencia de IaaS.
 
 Parameters:
   MiIpCidr:
@@ -41,7 +42,7 @@ Globals:
 Resources:
 
   # ------------------------------------------------------------------
-  # Base de datos
+  # Base de datos (DynamoDB single-table)
   # ------------------------------------------------------------------
   TablaPlataforma:
     Type: AWS::DynamoDB::Table
@@ -151,7 +152,7 @@ Resources:
                 AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribucion}"
 
   # ------------------------------------------------------------------
-  # Red: VPC con subred publica (IaaS)
+  # Red e IaaS: VPC con subred publica + EC2 endurecida (IMDSv2 + gp3)
   # ------------------------------------------------------------------
   Vpc:
     Type: AWS::EC2::VPC
@@ -239,18 +240,96 @@ Resources:
       SecurityGroupIds:
         - !Ref GrupoSeguridad
       KeyName: !If [TieneLlave, !Ref NombreLlave, !Ref "AWS::NoValue"]
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 8
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
       UserData:
-        Fn::Base64: |
+        Fn::Base64: !Sub |
           #!/bin/bash
           dnf install -y httpd
-          cat > /var/www/html/index.html <<'HTML'
+          TOKEN=$(curl -s -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600")
+          AZ=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/availability-zone)
+          IID=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+          ITYPE=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-type)
+          cat > /var/www/html/index.html <<HTML
           <!DOCTYPE html>
-          <html lang="es"><head><meta charset="utf-8"><title>Servidor IaaS</title></head>
-          <body style="font-family:sans-serif;background:#0b1220;color:#e8eefc;padding:48px">
-            <h1>Servidor IaaS de Aula Cloud</h1>
-            <p>Instancia EC2 en una subred publica de la VPC.</p>
-            <p>Cloud Computing - UDEA 2026</p>
-          </body></html>
+          <html lang="es">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>Aula Cloud — Nodo IaaS (EC2)</title>
+            <style>
+              * { box-sizing: border-box; margin: 0; }
+              body {
+                font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+                min-height: 100vh;
+                display: grid;
+                place-items: center;
+                padding: 28px;
+                color: #e2e8f0;
+                background:
+                  radial-gradient(800px 400px at 85% 15%, rgba(99,102,241,.35), transparent 60%),
+                  radial-gradient(600px 400px at 10% 90%, rgba(16,185,129,.22), transparent 55%),
+                  linear-gradient(155deg, #070d19 0%, #0f172a 55%, #1e1b4b 100%);
+              }
+              .panel {
+                max-width: 720px; width: 100%;
+                background: rgba(15, 23, 42, 0.78);
+                border: 1px solid rgba(148, 163, 184, 0.2);
+                border-radius: 22px;
+                padding: 34px;
+                box-shadow: 0 24px 50px -20px rgba(0, 0, 0, 0.65);
+              }
+              .badge {
+                display: inline-flex; align-items: center; gap: 8px;
+                padding: 6px 12px; border-radius: 999px;
+                background: rgba(16, 185, 129, 0.15); color: #34d399;
+                font-size: 0.78rem; font-weight: 700; letter-spacing: .04em;
+                text-transform: uppercase;
+              }
+              .dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 10px #10b981; }
+              h1 { font-size: 1.9rem; margin: 16px 0 8px; color: #fff; letter-spacing: -0.02em; }
+              p { color: #94a3b8; line-height: 1.6; }
+              .grid {
+                display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+                gap: 12px; margin: 24px 0;
+              }
+              .item {
+                background: rgba(30, 41, 59, 0.65);
+                border: 1px solid rgba(148, 163, 184, 0.14);
+                border-radius: 14px; padding: 14px 16px;
+              }
+              .item span { display: block; font-size: 0.73rem; color: #94a3b8; text-transform: uppercase; letter-spacing: .06em; }
+              .item strong { display: block; margin-top: 4px; font-size: 0.96rem; color: #f8fafc; font-family: ui-monospace, Consolas, monospace; }
+              .foot { border-top: 1px solid rgba(148, 163, 184, 0.15); padding-top: 16px; font-size: 0.82rem; color: #64748b; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+              a { color: #818cf8; text-decoration: none; font-weight: 600; }
+            </style>
+          </head>
+          <body>
+            <main class="panel">
+              <span class="badge"><span class="dot"></span> Nodo IaaS Operativo · IMDSv2 Activo</span>
+              <h1>Aula Cloud — Servidor EC2</h1>
+              <p>Componente de Infraestructura como Servicio (Módulo 2) desplegado mediante CloudFormation dentro de una VPC aislada con subred pública e Internet Gateway.</p>
+              <section class="grid">
+                <div class="item"><span>Instancia</span><strong>$IID ($ITYPE)</strong></div>
+                <div class="item"><span>Zona / Red</span><strong>$AZ · 10.0.1.0/24</strong></div>
+                <div class="item"><span>Almacenamiento</span><strong>EBS gp3 · SSE Cifrado</strong></div>
+                <div class="item"><span>Pila IaC</span><strong>${AWS::StackName}</strong></div>
+              </section>
+              <footer class="foot">
+                <span>Cloud Computing · Universidad de Antioquia · 2026</span>
+                <a href="https://${Distribucion.DomainName}">Ir a la aplicación serverless →</a>
+              </footer>
+            </main>
+          </body>
+          </html>
           HTML
           systemctl enable --now httpd
       Tags:
@@ -260,12 +339,22 @@ Resources:
   # ------------------------------------------------------------------
   # API serverless (una sola funcion enruta todo)
   # ------------------------------------------------------------------
+  GrupoLogsApi:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-api-logs"
+      RetentionInDays: 14
+
   Api:
     Type: AWS::Serverless::HttpApi
     Properties:
       CorsConfiguration:
         AllowOrigins:
-          - "*"
+          - !Sub "https://${Distribucion.DomainName}"
+          - "http://localhost:5500"
+          - "http://127.0.0.1:5500"
+          - "http://localhost:8000"
+          - "http://localhost:3000"
         AllowHeaders:
           - content-type
           - authorization
@@ -273,16 +362,19 @@ Resources:
           - GET
           - POST
           - OPTIONS
+        MaxAge: 3600
 
   FuncionApi:
     Type: AWS::Serverless::Function
     Properties:
       FunctionName: !Sub "${AWS::StackName}-api"
       CodeUri: ../backend/api/
+      LoggingConfig:
+        LogGroup: !Ref GrupoLogsApi
       Environment:
         Variables:
           TABLA: !Ref TablaPlataforma
-          ORIGEN: "*"
+          ORIGEN: !Sub "https://${Distribucion.DomainName}"
       Policies:
         - Statement:
             - Effect: Allow
@@ -293,12 +385,123 @@ Resources:
                 - dynamodb:Query
               Resource: !GetAtt TablaPlataforma.Arn
       Events:
+        RutaRaiz:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /
+            Method: ANY
         TodasLasRutas:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Path: /{proxy+}
             Method: ANY
+
+  # ------------------------------------------------------------------
+  # Observabilidad: Alarma y Dashboard en CloudWatch
+  # ------------------------------------------------------------------
+  AlarmaErroresApi:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-errores-api"
+      AlarmDescription: Alerta cuando la funcion Lambda registra errores en una ventana de 5 minutos
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref FuncionApi
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  DashboardObservabilidad:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "${AWS::StackName}"
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "Lambda API — Invocaciones, Errores y Throttles",
+                "region": "${AWS::Region}",
+                "stat": "Sum",
+                "period": 300,
+                "view": "timeSeries",
+                "metrics": [
+                  [ "AWS/Lambda", "Invocations", "FunctionName", "${FuncionApi}", { "label": "Invocaciones" } ],
+                  [ ".", "Errors", ".", ".", { "label": "Errores", "color": "#d62728" } ],
+                  [ ".", "Throttles", ".", ".", { "label": "Throttles", "color": "#ff7f0e" } ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "Lambda API — Latencia de Ejecución (ms)",
+                "region": "${AWS::Region}",
+                "period": 300,
+                "view": "timeSeries",
+                "metrics": [
+                  [ "AWS/Lambda", "Duration", "FunctionName", "${FuncionApi}", { "stat": "Average", "label": "Promedio (ms)" } ],
+                  [ "...", { "stat": "Maximum", "label": "Máximo (ms)" } ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 0,
+              "y": 6,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "API Gateway — Tráfico HTTP y Códigos de Error",
+                "region": "${AWS::Region}",
+                "stat": "Sum",
+                "period": 300,
+                "view": "timeSeries",
+                "metrics": [
+                  [ "AWS/ApiGateway", "Count", "ApiId", "${Api}", { "label": "Total Peticiones" } ],
+                  [ ".", "4xx", ".", ".", { "label": "Errores 4xx", "color": "#ff7f0e" } ],
+                  [ ".", "5xx", ".", ".", { "label": "Errores 5xx", "color": "#d62728" } ]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12,
+              "y": 6,
+              "width": 12,
+              "height": 6,
+              "properties": {
+                "title": "DynamoDB — Latencia por Operación (ms)",
+                "region": "${AWS::Region}",
+                "stat": "Average",
+                "period": 300,
+                "view": "timeSeries",
+                "metrics": [
+                  [ "AWS/DynamoDB", "SuccessfulRequestLatency", "TableName", "${TablaPlataforma}", "Operation", "Query", { "label": "Query" } ],
+                  [ "...", "GetItem", { "label": "GetItem" } ],
+                  [ "...", "PutItem", { "label": "PutItem" } ],
+                  [ "...", "UpdateItem", { "label": "UpdateItem" } ]
+                ]
+              }
+            }
+          ]
+        }
 
 # ----------------------------------------------------------------------
 # Salidas
@@ -331,3 +534,11 @@ Outputs:
   VpcId:
     Description: ID de la VPC creada
     Value: !Ref Vpc
+
+  GrupoLogs:
+    Description: Grupo de logs de CloudWatch con retencion de 14 dias
+    Value: !Ref GrupoLogsApi
+
+  DashboardUrl:
+    Description: URL del dashboard de observabilidad en CloudWatch
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/${DashboardObservabilidad}"

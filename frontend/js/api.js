@@ -73,8 +73,23 @@ window.Api = (function () {
     return datos;
   }
 
+  async function salud() {
+    if (!BASE) return { ok: false };
+    const inicio = performance.now();
+    try {
+      const respuesta = await fetch(BASE + "/health", { method: "GET" });
+      const ms = Math.max(1, Math.round(performance.now() - inicio));
+      if (!respuesta.ok) return { ok: false, ms };
+      const datos = await respuesta.json().catch(() => ({}));
+      return { ok: true, ms, region: datos.region || "us-east-1" };
+    } catch (error) {
+      return { ok: false };
+    }
+  }
+
   return {
     pedir,
+    salud,
     guardar,
     usuario,
     cerrar,

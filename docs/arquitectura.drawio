@@ -5,48 +5,48 @@
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
 
-        <mxCell id="docente" value="Docente&#10;(navegador)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="40" y="60" width="130" height="60" as="geometry" />
+        <mxCell id="docente" value="Docente&#10;(navegador)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="140" height="60" as="geometry" />
         </mxCell>
 
-        <mxCell id="estudiante" value="Estudiante&#10;(navegador)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;" vertex="1" parent="1">
-          <mxGeometry x="40" y="150" width="130" height="60" as="geometry" />
+        <mxCell id="estudiante" value="Estudiante&#10;(navegador)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="160" width="140" height="60" as="geometry" />
         </mxCell>
 
-        <mxCell id="cf" value="CloudFront&#10;HTTPS + caché&#10;*.cloudfront.net" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="250" y="100" width="170" height="70" as="geometry" />
+        <mxCell id="cf" value="Amazon CloudFront&#10;HTTPS + Caché Edge&#10;*.cloudfront.net" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="255" y="100" width="180" height="75" as="geometry" />
         </mxCell>
 
-        <mxCell id="s3front" value="S3 frontend&#10;privado + OAC&#10;SPA (HTML/CSS/JS)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="500" y="60" width="180" height="70" as="geometry" />
+        <mxCell id="s3front" value="Amazon S3 (Frontend)&#10;Privado + OAC + SSE&#10;SPA (HTML/CSS/JS)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="515" y="55" width="195" height="75" as="geometry" />
         </mxCell>
 
-        <mxCell id="api" value="API Gateway&#10;HTTP API&#10;ANY /{proxy+}" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="500" y="200" width="180" height="70" as="geometry" />
+        <mxCell id="api" value="API Gateway HTTP API&#10;CORS CloudFront&#10;GET /health · ANY /{proxy+}" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="515" y="195" width="195" height="75" as="geometry" />
         </mxCell>
 
-        <mxCell id="lambda" value="Lambda &quot;api&quot;&#10;Python 3.12 · arm64&#10;auth + reglas de negocio" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="500" y="330" width="180" height="70" as="geometry" />
+        <mxCell id="lambda" value="AWS Lambda &quot;aula-cloud-api&quot;&#10;Python 3.12 · arm64 · 512 MB&#10;Auth scrypt/HMAC + Reglas" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="515" y="330" width="195" height="80" as="geometry" />
         </mxCell>
 
-        <mxCell id="dynamo" value="DynamoDB&#10;plataforma&#10;single-table" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="790" y="330" width="170" height="70" as="geometry" />
+        <mxCell id="dynamo" value="Amazon DynamoDB&#10;Tabla &quot;plataforma&quot;&#10;On-Demand · Single-Table · SSE" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="810" y="330" width="205" height="80" as="geometry" />
         </mxCell>
 
-        <mxCell id="cw" value="CloudWatch&#10;logs + métricas" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="790" y="450" width="170" height="60" as="geometry" />
+        <mxCell id="cw" value="Amazon CloudWatch&#10;Logs JSON (14 días)&#10;Alarma Errores + Dashboard" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="810" y="450" width="205" height="75" as="geometry" />
         </mxCell>
 
-        <mxCell id="iam" value="IAM&#10;rol de ejecución&#10;(4 acciones)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="790" y="210" width="170" height="66" as="geometry" />
+        <mxCell id="iam" value="AWS IAM&#10;Rol Mínimo Privilegio&#10;(GetItem, PutItem, UpdateItem, Query)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="810" y="195" width="205" height="75" as="geometry" />
         </mxCell>
 
-        <mxCell id="vpc" value="VPC 10.0.0.0/16 · subred pública 10.0.1.0/24 · IGW" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=none;strokeColor=#666666;verticalAlign=top;fontSize=12;fontColor=#666666;" vertex="1" parent="1">
-          <mxGeometry x="40" y="540" width="460" height="200" as="geometry" />
+        <mxCell id="vpc" value="VPC 10.0.0.0/16 · Subred Pública 10.0.1.0/24 · Internet Gateway · Security Group" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=none;strokeColor=#666666;verticalAlign=top;fontSize=12;fontColor=#666666;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="545" width="510" height="205" as="geometry" />
         </mxCell>
 
-        <mxCell id="ec2" value="EC2 t3.micro&#10;Amazon Linux 2023&#10;httpd (IaaS)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
-          <mxGeometry x="150" y="610" width="200" height="90" as="geometry" />
+        <mxCell id="ec2" value="Amazon EC2 t3.micro (IaaS)&#10;Amazon Linux 2023 · Apache httpd&#10;IMDSv2 Obligatorio · EBS gp3 Cifrado" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="165" y="610" width="260" height="95" as="geometry" />
         </mxCell>
 
         <mxCell id="e1" value="HTTPS" style="endArrow=block;html=1;rounded=0;exitX=1;exitY=0.5;entryX=0;entryY=0.25;" edge="1" parent="1" source="docente" target="cf">
@@ -57,27 +57,27 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
-        <mxCell id="e3" value="OAC (bucket privado)" style="endArrow=block;html=1;rounded=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="cf" target="s3front">
+        <mxCell id="e3" value="OAC SigV4 (privado)" style="endArrow=block;html=1;rounded=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="cf" target="s3front">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
-        <mxCell id="e4" value="fetch JSON + Bearer token" style="endArrow=block;html=1;rounded=0;dashed=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="s3front" target="api">
+        <mxCell id="e4" value="HTTPS JSON + Bearer token" style="endArrow=block;html=1;rounded=0;dashed=1;exitX=0.5;exitY=1;entryX=0.25;entryY=0;" edge="1" parent="1" source="cf" target="api">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
-        <mxCell id="e5" value="invoca" style="endArrow=block;html=1;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="api" target="lambda">
+        <mxCell id="e5" value="Evento HTTP v2" style="endArrow=block;html=1;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="api" target="lambda">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
-        <mxCell id="e6" value="GetItem / PutItem / Query" style="endArrow=block;html=1;rounded=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="lambda" target="dynamo">
+        <mxCell id="e6" value="GetItem / PutItem / UpdateItem / Query" style="endArrow=block;html=1;rounded=0;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="lambda" target="dynamo">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
-        <mxCell id="e7" value="logs" style="endArrow=block;html=1;rounded=0;dashed=1;exitX=1;exitY=0.8;entryX=0;entryY=0.5;" edge="1" parent="1" source="lambda" target="cw">
+        <mxCell id="e7" value="Logs JSON + Métricas" style="endArrow=block;html=1;rounded=0;dashed=1;exitX=1;exitY=0.8;entryX=0;entryY=0.5;" edge="1" parent="1" source="lambda" target="cw">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 
-        <mxCell id="e8" value="permisos" style="endArrow=block;html=1;rounded=0;dashed=1;exitX=1;exitY=0.2;entryX=0.5;entryY=1;" edge="1" parent="1" source="lambda" target="iam">
+        <mxCell id="e8" value="Menor privilegio" style="endArrow=block;html=1;rounded=0;dashed=1;exitX=1;exitY=0.2;entryX=0;entryY=0.5;" edge="1" parent="1" source="lambda" target="iam">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
 

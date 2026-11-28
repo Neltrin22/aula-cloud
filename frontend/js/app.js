@@ -1,9 +1,9 @@
 /**
  * Aula Cloud — aplicación de una sola página (vanilla JS).
- * Router por hash, vistas renderizadas como HTML y eventos delegados.
+ * Router por hash, modo claro/oscuro, KPIs académicos y eventos delegados.
  */
 const app = document.getElementById("app");
-const Estado = { usuario: null };
+const Estado = { usuario: null, salud: null };
 
 /* ------------------------------------------------------------------ */
 /* Utilidades                                                          */
@@ -21,6 +21,15 @@ function iniciales(nombre) {
   return String(nombre || "?").trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
 }
 
+function acentoCurso(semilla) {
+  const texto = String(semilla || "");
+  let suma = 0;
+  for (let i = 0; i < texto.length; i += 1) {
+    suma = (suma + texto.charCodeAt(i) * (i + 1)) % 997;
+  }
+  return suma % 5;
+}
+
 function fmtFecha(iso) {
   if (!iso) return "Sin fecha límite";
   const fecha = new Date(iso);
@@ -35,6 +44,29 @@ function fmtCorta(iso) {
   return fecha.toLocaleDateString("es-CO", { day: "2-digit", month: "short" });
 }
 
+function temaActual() {
+  return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+}
+
+function alternarTema() {
+  const nuevo = temaActual() === "dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", nuevo);
+  try {
+    localStorage.setItem("aula_tema", nuevo);
+  } catch (e) {}
+  $$("[data-accion='tema']").forEach((boton) => {
+    boton.innerHTML = icono(nuevo === "dark" ? "sol" : "luna");
+    boton.title = nuevo === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
+  });
+}
+
+function botonTema() {
+  const oscuro = temaActual() === "dark";
+  return `<button type="button" class="icon-btn" data-accion="tema" title="${oscuro ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}">
+    ${icono(oscuro ? "sol" : "luna")}
+  </button>`;
+}
+
 function toast(mensaje, tipo = "ok") {
   const contenedor = document.getElementById("toasts");
   const nodo = document.createElement("div");
@@ -47,8 +79,12 @@ function toast(mensaje, tipo = "ok") {
   }, 3600);
 }
 
-function cargando(texto = "Cargando…") {
-  return `<div class="loading"><span class="spinner"></span><p>${esc(texto)}</p></div>`;
+function cargando() {
+  return `
+    <div class="skeleton-wrap" aria-busy="true" aria-label="Cargando contenido">
+      <div class="skel h-lg"></div>
+      <div class="skel h-md"></div>
+    </div>`;
 }
 
 function ir(destino) {
@@ -71,7 +107,11 @@ function icono(nombre) {
     copiar: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
     volver: '<path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>',
     documento: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
-    alerta: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/>'
+    alerta: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/>',
+    sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+    luna: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+    ojo: '<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
+    chevron: '<path d="m9 18 6-6-6-6"/>'
   };
 
   return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
@@ -86,6 +126,32 @@ function insigniaEstado(estado) {
   };
   const [clase, texto] = mapa[estado] || ["neutral", estado || "Pendiente"];
   return `<span class="badge ${clase}">${texto}</span>`;
+}
+
+function pildoraSaludHtml() {
+  if (!Estado.salud) {
+    return `<div class="api-pill" id="api-status">
+      <span class="api-dot"></span><span>Verificando API…</span>
+    </div>`;
+  }
+  if (Estado.salud.ok) {
+    return `<div class="api-pill" id="api-status" title="Lambda + API Gateway operativos (${esc(Estado.salud.region || "us-east-1")})">
+      <span class="api-dot online"></span><strong>API Online</strong>
+      <span class="ms">${Estado.salud.ms} ms</span>
+    </div>`;
+  }
+  return `<div class="api-pill" id="api-status">
+    <span class="api-dot offline"></span><span>API sin respuesta</span>
+  </div>`;
+}
+
+async function verificarSaludApi() {
+  const resultado = await Api.salud();
+  Estado.salud = resultado;
+  const nodo = document.getElementById("api-status");
+  if (nodo) {
+    nodo.outerHTML = pildoraSaludHtml();
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -105,9 +171,11 @@ function layout(contenido, opciones = {}) {
 
         <nav class="nav">
           <a class="nav-item activo" href="#/panel">
-            ${icono("panel")}<span>Panel</span>
+            ${icono("panel")}<span>Panel principal</span>
           </a>
         </nav>
+
+        ${pildoraSaludHtml()}
 
         <div class="sidebar-foot">
           <div class="user-card">
@@ -127,14 +195,24 @@ function layout(contenido, opciones = {}) {
             <p class="eyebrow">${esc(rol)} · Aula Cloud</p>
             <h1>${esc(opciones.titulo || "Panel")}</h1>
           </div>
-          <div class="topbar-actions">${opciones.acciones || ""}</div>
+          <div class="topbar-actions">
+            ${opciones.acciones || ""}
+            ${botonTema()}
+          </div>
         </header>
-        <div class="content">${contenido}</div>
+        <div class="content view-enter">${contenido}</div>
       </main>
     </div>`;
 }
 
+function montarEventosTema() {
+  $$("[data-accion='tema']").forEach((boton) => {
+    boton.onclick = alternarTema;
+  });
+}
+
 function montarLayout() {
+  montarEventosTema();
   const salir = document.getElementById("salir");
   if (salir) {
     salir.onclick = () => {
@@ -172,35 +250,45 @@ function pintarLogin() {
       <section class="auth-brand">
         <div class="brand light">
           <span class="brand-mark">AC</span>
-          <span class="brand-text"><strong>Aula Cloud</strong><small>Plataforma educativa</small></span>
+          <span class="brand-text"><strong>Aula Cloud</strong><small>Plataforma educativa serverless</small></span>
         </div>
 
         <h1>Enseña, evalúa y aprende en un solo lugar.</h1>
         <p class="auth-lead">
-          Cursos, actividades interactivas con calificación automática y un panel de notas
-          para docentes y estudiantes.
+          Cursos interactivos, calificación automática al instante y retroalimentación académica
+          sobre infraestructura 100 % Cloud en AWS.
         </p>
 
         <ul class="auth-features">
-          <li>${icono("check")}Actividades tipo quiz y tareas abiertas</li>
-          <li>${icono("check")}Inscripción de estudiantes con código</li>
-          <li>${icono("check")}Calificación automática y manual</li>
+          <li>${icono("check")}Actividades tipo quiz interactivo y tareas abiertas</li>
+          <li>${icono("check")}Inscripción inmediata de estudiantes con código</li>
+          <li>${icono("check")}Calificación automática, progreso y métricas por grupo</li>
         </ul>
 
-        <p class="auth-foot">Proyecto Final · Cloud Computing · UDEA 2026</p>
+        <div class="auth-arch-pills">
+          <span>CloudFront + S3 (OAC)</span>
+          <span>API Gateway + Lambda</span>
+          <span>DynamoDB Single-Table</span>
+          <span>CloudWatch</span>
+        </div>
+
+        <p class="auth-foot">Proyecto Final · Cloud Computing · Universidad de Antioquia · 2026</p>
       </section>
 
       <section class="auth-panel">
-        <div class="auth-card">
+        <div class="auth-theme-float">${botonTema()}</div>
+        <div class="auth-card view-enter">
           ${Api.configurada ? "" : '<p class="form-error" style="margin-bottom:16px">Falta configurar la URL de la API en <code>js/config.js</code>.</p>'}
           <div class="tabs" role="tablist">
-            <button type="button" class="tab activo" data-modo="login">Ingresar</button>
-            <button type="button" class="tab" data-modo="registro">Crear cuenta</button>
+            <button type="button" class="tab ${modoAuth === "login" ? "activo" : ""}" data-modo="login">Ingresar</button>
+            <button type="button" class="tab ${modoAuth === "registro" ? "activo" : ""}" data-modo="registro">Crear cuenta</button>
           </div>
           <div id="form-zona"></div>
         </div>
       </section>
     </div>`;
+
+  montarEventosTema();
 
   $$(".tab").forEach((boton) => {
     boton.onclick = () => {
@@ -224,33 +312,52 @@ function pintarFormularioAuth() {
           <span>Nombre completo</span>
           <input name="nombre" type="text" autocomplete="name" placeholder="Ana Pérez" required>
         </label>
-        <label class="field">
-          <span>Me registro como</span>
-          <select name="rol">
-            <option value="DOCENTE">Docente</option>
-            <option value="ESTUDIANTE">Estudiante</option>
-          </select>
-        </label>` : ""}
+        <div class="field">
+          <span>Selecciona tu perfil</span>
+          <div class="role-grid">
+            <label class="role-card">
+              <input type="radio" name="rol" value="DOCENTE" checked>
+              <strong>Docente</strong>
+              <small>Crea cursos, quizzes y califica</small>
+            </label>
+            <label class="role-card">
+              <input type="radio" name="rol" value="ESTUDIANTE">
+              <strong>Estudiante</strong>
+              <small>Únete con código y entrega</small>
+            </label>
+          </div>
+        </div>` : ""}
 
       <label class="field">
-        <span>Correo</span>
-        <input name="correo" type="email" autocomplete="email" placeholder="tu@correo.com" required>
+        <span>Correo electrónico</span>
+        <input name="correo" type="email" autocomplete="email" placeholder="tu@udea.edu.co" required>
       </label>
 
       <label class="field">
         <span>Contraseña</span>
-        <input name="password" type="password" autocomplete="${registro ? "new-password" : "current-password"}"
-               placeholder="Mínimo 8 caracteres" minlength="8" required>
+        <div class="pw-wrap">
+          <input id="input-pw" name="password" type="password" autocomplete="${registro ? "new-password" : "current-password"}"
+                 placeholder="Mínimo 8 caracteres" minlength="8" required>
+          <button type="button" class="pw-toggle" id="ver-pw" title="Mostrar u ocultar contraseña">${icono("ojo")}</button>
+        </div>
       </label>
 
       <p class="form-error" id="auth-error" hidden></p>
 
       <button class="btn primary block" type="submit">
-        ${registro ? "Crear mi cuenta" : "Ingresar"}
+        ${registro ? "Crear mi cuenta" : "Ingresar a Aula Cloud"}
       </button>
 
       ${registro ? "" : `<p class="hint">¿No tienes cuenta? Usa la pestaña <strong>Crear cuenta</strong>.</p>`}
     </form>`;
+
+  const inputPw = document.getElementById("input-pw");
+  const verPw = document.getElementById("ver-pw");
+  if (verPw && inputPw) {
+    verPw.onclick = () => {
+      inputPw.type = inputPw.type === "password" ? "text" : "password";
+    };
+  }
 
   const formulario = document.getElementById("form-auth");
   formulario.onsubmit = async (evento) => {
@@ -274,7 +381,7 @@ function pintarFormularioAuth() {
       error.textContent = excepcion.message;
       error.hidden = false;
       boton.disabled = false;
-      boton.textContent = registro ? "Crear mi cuenta" : "Ingresar";
+      boton.textContent = registro ? "Crear mi cuenta" : "Ingresar a Aula Cloud";
     }
   };
 }
@@ -284,8 +391,9 @@ function pintarFormularioAuth() {
 /* ------------------------------------------------------------------ */
 function tarjetaCurso(curso) {
   const esDocente = curso.rol === "DOCENTE";
+  const acento = acentoCurso(curso.codigo || curso.id);
   return `
-    <a class="course-card" href="#/curso/${encodeURIComponent(curso.id)}">
+    <a class="course-card" data-accent="${acento}" href="#/curso/${encodeURIComponent(curso.id)}">
       <div class="course-top">
         <span class="course-icon">${icono("libro")}</span>
         <span class="badge ${esDocente ? "primary" : "neutral"}">${esDocente ? "Docente" : "Estudiante"}</span>
@@ -303,23 +411,24 @@ async function pintarPanel() {
   const lista = cursos.length
     ? `<div class="course-grid">${cursos.map(tarjetaCurso).join("")}</div>`
     : `<div class="empty small">
-         <p>${esDocente ? "Aún no has creado ningún curso." : "Todavía no estás inscrito en ningún curso."}</p>
+         <div class="empty-icon">${icono("libro")}</div>
+         <p>${esDocente ? "Aún no has creado ningún curso. Crea el primero a la derecha." : "Todavía no estás inscrito en ningún curso. Ingresa un código para empezar."}</p>
        </div>`;
 
   const accion = esDocente
     ? `<h3>Crear curso</h3>
-       <p class="muted">Crea un espacio y comparte el código con tus estudiantes.</p>
+       <p class="muted" style="margin-bottom:14px">Crea un espacio académico y comparte el código único con tus estudiantes.</p>
        <form id="form-accion" class="form">
          <label class="field"><span>Nombre del curso</span>
-           <input name="nombre" placeholder="Bases de Datos" minlength="3" maxlength="80" required>
+           <input name="nombre" placeholder="Ej. Cloud Computing" minlength="3" maxlength="80" required>
          </label>
          <button class="btn primary block" type="submit">${icono("mas")}Crear curso</button>
        </form>`
     : `<h3>Unirme a un curso</h3>
-       <p class="muted">Pídele el código de 6 caracteres a tu docente.</p>
+       <p class="muted" style="margin-bottom:14px">Ingresa el código de 6 caracteres compartido por tu docente.</p>
        <form id="form-accion" class="form">
-         <label class="field"><span>Código del curso</span>
-           <input name="codigo" placeholder="ABC123" maxlength="6" style="text-transform:uppercase" required>
+         <label class="field"><span>Código de invitación</span>
+           <input name="codigo" placeholder="ABC123" maxlength="6" style="text-transform:uppercase;letter-spacing:.12em;font-weight:700" required>
          </label>
          <button class="btn primary block" type="submit">${icono("mas")}Inscribirme</button>
        </form>`;
@@ -329,11 +438,11 @@ async function pintarPanel() {
        <div>
          <h2>Hola, ${esc(nombre)}</h2>
          <p>${esDocente
-            ? "Gestiona tus cursos, publica actividades y califica entregas."
-            : "Revisa tus actividades pendientes y tus notas."}</p>
+            ? "Gestiona tus cursos, diseña evaluaciones interactivas y revisa el desempeño de tus grupos."
+            : "Consulta tus cursos inscritos, entregas pendientes y retroalimentación de tus actividades."}</p>
        </div>
        <div class="hero-stats">
-         <div class="stat"><strong>${cursos.length}</strong><span>${cursos.length === 1 ? "curso" : "cursos"}</span></div>
+         <div class="stat"><strong>${cursos.length}</strong><span>${cursos.length === 1 ? "curso activo" : "cursos activos"}</span></div>
        </div>
      </section>
 
@@ -341,7 +450,7 @@ async function pintarPanel() {
        <section class="card">
          <div class="card-head">
            <h3>Mis cursos</h3>
-           <span class="muted">${cursos.length}</span>
+           <span class="badge neutral">${cursos.length}</span>
          </div>
          ${lista}
        </section>
@@ -350,7 +459,7 @@ async function pintarPanel() {
          ${accion}
        </aside>
      </div>`,
-    { titulo: "Panel" }
+    { titulo: "Panel principal" }
   );
 
   montarLayout();
@@ -365,7 +474,7 @@ async function pintarPanel() {
     try {
       const ruta = esDocente ? "/cursos" : "/cursos/unirse";
       const respuesta = await Api.pedir(ruta, { metodo: "POST", cuerpo: datos });
-      toast(esDocente ? "Curso creado." : "Te inscribiste en el curso.");
+      toast(esDocente ? "Curso creado exitosamente." : "Te inscribiste en el curso.");
       ir(`#/curso/${respuesta.curso.id}`);
     } catch (excepcion) {
       toast(excepcion.message, "error");
@@ -377,27 +486,78 @@ async function pintarPanel() {
 /* ------------------------------------------------------------------ */
 /* Curso                                                               */
 /* ------------------------------------------------------------------ */
-function filaActividad(cursoId, actividad, esDocente) {
-  const estado = !esDocente && actividad.mi_entrega
-    ? (actividad.mi_entrega.estado === "CALIFICADA"
-        ? `<span class="badge success">${actividad.mi_entrega.nota}/${actividad.puntaje_max}</span>`
-        : `<span class="badge warning">Entregada</span>`)
-    : "";
+function estadoActividadEstudiante(actividad) {
+  if (actividad.mi_entrega) {
+    if (actividad.mi_entrega.estado === "CALIFICADA") {
+      return `<span class="badge success">${actividad.mi_entrega.nota} / ${actividad.puntaje_max}</span>`;
+    }
+    return `<span class="badge warning">Por calificar</span>`;
+  }
+  if (actividad.fecha_limite) {
+    const restanteMs = new Date(actividad.fecha_limite).getTime() - Date.now();
+    if (restanteMs < 0) {
+      return `<span class="badge danger">Vencida</span>`;
+    }
+    if (restanteMs < 24 * 3600 * 1000) {
+      return `<span class="badge warning">Vence pronto</span>`;
+    }
+  }
+  return `<span class="badge neutral">Pendiente</span>`;
+}
 
-  const iconoActividad = actividad.tipo === "quiz" ? "Quiz" : "Tarea";
+function filaActividad(cursoId, actividad, esDocente) {
+  const estado = esDocente
+    ? `<span class="badge neutral">${actividad.tipo === "quiz" ? `${actividad.num_preguntas} preg.` : "Abierta"}</span>`
+    : estadoActividadEstudiante(actividad);
+
+  const etiquetaTipo = actividad.tipo === "quiz" ? "Quiz interactivo" : "Tarea abierta";
 
   return `
     <a class="activity" href="#/curso/${encodeURIComponent(cursoId)}/actividad/${encodeURIComponent(actividad.id)}">
-      <span class="activity-icon">${actividad.tipo === "quiz" ? "Q" : "T"}</span>
+      <span class="activity-icon ${actividad.tipo === "tarea" ? "tarea" : ""}">${actividad.tipo === "quiz" ? "Q" : "T"}</span>
       <span class="activity-body">
         <strong>${esc(actividad.titulo)}</strong>
-        <small>${esc(iconoActividad)} · ${actividad.puntaje_max} pts · ${esc(fmtFecha(actividad.fecha_limite))}</small>
+        <small>${esc(etiquetaTipo)} · ${actividad.puntaje_max} pts · ${esc(fmtFecha(actividad.fecha_limite))}</small>
       </span>
       <span class="activity-meta">
         ${estado}
         <span class="chev">›</span>
       </span>
     </a>`;
+}
+
+function resumenProgresoEstudiante(actividades) {
+  if (!actividades.length) return "";
+  const total = actividades.length;
+  const entregadas = actividades.filter((a) => Boolean(a.mi_entrega)).length;
+  const calificadas = actividades.filter((a) => a.mi_entrega && a.mi_entrega.estado === "CALIFICADA");
+  const pct = Math.round((entregadas / total) * 100);
+
+  let promedioTxt = "—";
+  if (calificadas.length) {
+    const sumaPct = calificadas.reduce((acc, a) => acc + (Number(a.mi_entrega.nota || 0) / Number(a.puntaje_max || 5)) * 100, 0);
+    promedioTxt = `${Math.round(sumaPct / calificadas.length)} %`;
+  }
+
+  return `
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-label">Tu avance en el curso</span>
+        <span class="kpi-val">${entregadas} / ${total}</span>
+        <div class="progress-track"><div class="progress-fill ${pct === 100 ? "success" : ""}" style="width:${pct}%"></div></div>
+        <span class="kpi-sub">${pct} % de actividades entregadas</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Pendientes</span>
+        <span class="kpi-val">${total - entregadas}</span>
+        <span class="kpi-sub">${total - entregadas === 0 ? "Estás al día" : "Actividades por responder"}</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Rendimiento promedio</span>
+        <span class="kpi-val">${promedioTxt}</span>
+        <span class="kpi-sub">${calificadas.length} ${calificadas.length === 1 ? "actividad calificada" : "actividades calificadas"}</span>
+      </div>
+    </div>`;
 }
 
 async function pintarCurso(cursoId) {
@@ -410,7 +570,7 @@ async function pintarCurso(cursoId) {
     : `<div class="empty">
          <div class="empty-icon">${icono("documento")}</div>
          <h3>Sin actividades todavía</h3>
-         <p>${esDocente ? "Crea la primera actividad para tus estudiantes." : "El docente aún no ha publicado actividades."}</p>
+         <p>${esDocente ? "Publica el primer quiz o tarea abierta para tus estudiantes." : "El docente aún no ha publicado actividades en este curso."}</p>
        </div>`;
 
   const accion = esDocente
@@ -418,26 +578,32 @@ async function pintarCurso(cursoId) {
     : "";
 
   app.innerHTML = layout(
-    `<a class="back" href="#/panel">${icono("volver")}Volver al panel</a>
+    `<nav class="breadcrumbs" aria-label="Ruta de navegación">
+       <a href="#/panel">${icono("volver")}Panel</a>
+       <span class="sep">/</span>
+       <span class="actual">${esc(datos.curso.nombre)}</span>
+     </nav>
 
      <section class="course-head">
        <div>
          <span class="badge ${esDocente ? "primary" : "neutral"}">${esDocente ? "Docente" : "Estudiante"}</span>
          <h2>${esc(datos.curso.nombre)}</h2>
-         <p class="muted">Docente: ${esc(datos.curso.docente_nombre || "—")}</p>
+         <p class="muted">Docente titular: ${esc(datos.curso.docente_nombre || "—")}</p>
        </div>
        <div class="course-code-box">
          <span>Código de invitación</span>
-         <button class="code-copy" id="copiar-codigo" title="Copiar código">
+         <button class="code-copy" id="copiar-codigo" title="Clic para copiar código">
            ${esc(datos.curso.codigo)} ${icono("copiar")}
          </button>
        </div>
      </section>
 
+     ${esDocente ? "" : resumenProgresoEstudiante(actividades)}
+
      <section class="card">
        <div class="card-head">
-         <h3>Actividades</h3>
-         <span class="muted">${actividades.length}</span>
+         <h3>Actividades del curso</h3>
+         <span class="badge neutral">${actividades.length}</span>
        </div>
        ${lista}
      </section>`,
@@ -451,9 +617,9 @@ async function pintarCurso(cursoId) {
     copiar.onclick = async () => {
       try {
         await navigator.clipboard.writeText(datos.curso.codigo);
-        toast("Código copiado.");
+        toast("Código copiado al portapapeles.");
       } catch (error) {
-        toast("No se pudo copiar. El código es " + datos.curso.codigo, "error");
+        toast("El código es " + datos.curso.codigo);
       }
     };
   }
@@ -478,7 +644,7 @@ function bloquePregunta(pregunta, indice) {
              <input type="text" data-campo="opcion" data-j="${j}" value="${esc(opcion)}"
                     placeholder="Opción ${j + 1}">
            </label>`).join("")}
-         <p class="hint">Marca el círculo de la opción correcta. Deja vacías las que no uses.</p>
+         <p class="hint">Marca el círculo de la opción correcta. Deja vacías las opciones que no uses.</p>
        </div>`
     : "";
 
@@ -510,11 +676,11 @@ function bloquePregunta(pregunta, indice) {
       </div>
 
       <input type="text" data-campo="enunciado" value="${esc(pregunta.enunciado)}"
-             placeholder="Escribe aquí la pregunta" maxlength="400">
+             placeholder="Escribe aquí el enunciado de la pregunta" maxlength="400">
 
       ${opciones}
       ${verdadero}
-      ${pregunta.tipo === "abierta" ? '<p class="hint">El estudiante escribe su respuesta y tú la calificas manualmente.</p>' : ""}
+      ${pregunta.tipo === "abierta" ? '<p class="hint">El estudiante redactará su respuesta y podrás calificarla manualmente.</p>' : ""}
     </div>`;
 }
 
@@ -528,18 +694,24 @@ function pintarEditor(cursoId) {
   preguntas = [preguntaVacia()];
 
   app.innerHTML = layout(
-    `<a class="back" href="#/curso/${encodeURIComponent(cursoId)}">${icono("volver")}Volver al curso</a>
+    `<nav class="breadcrumbs" aria-label="Ruta de navegación">
+       <a href="#/panel">Panel</a>
+       <span class="sep">/</span>
+       <a href="#/curso/${encodeURIComponent(cursoId)}">Curso</a>
+       <span class="sep">/</span>
+       <span class="actual">Nueva actividad</span>
+     </nav>
 
      <form id="form-actividad" class="card form">
-       <div class="card-head"><h3>Nueva actividad</h3></div>
+       <div class="card-head"><h3>Configurar nueva actividad</h3></div>
 
        <div class="grid-2">
          <label class="field">
            <span>Título</span>
-           <input name="titulo" maxlength="120" placeholder="Quiz de normalización" required>
+           <input name="titulo" maxlength="120" placeholder="Ej. Quiz de arquitecturas serverless" required>
          </label>
          <label class="field">
-           <span>Tipo</span>
+           <span>Modalidad</span>
            <select name="tipo" id="tipo-actividad">
              <option value="quiz">Quiz interactivo (calificación automática)</option>
              <option value="tarea">Tarea abierta (calificación manual)</option>
@@ -548,9 +720,9 @@ function pintarEditor(cursoId) {
        </div>
 
        <label class="field">
-         <span>Descripción</span>
+         <span>Descripción e instrucciones</span>
          <textarea name="descripcion" rows="3" maxlength="1000"
-                   placeholder="Instrucciones para los estudiantes"></textarea>
+                   placeholder="Indicaciones o criterios de evaluación para los estudiantes"></textarea>
        </label>
 
        <div class="grid-2">
@@ -566,8 +738,8 @@ function pintarEditor(cursoId) {
 
        <div id="zona-preguntas">
          <div class="section-title">
-           <h4>Preguntas</h4>
-           <button type="button" class="btn ghost small" id="agregar-pregunta">${icono("mas")}Agregar</button>
+           <h4>Banco de preguntas</h4>
+           <button type="button" class="btn ghost small" id="agregar-pregunta">${icono("mas")}Agregar pregunta</button>
          </div>
          <div id="preguntas"></div>
        </div>
@@ -748,6 +920,67 @@ function revision(actividad, respuestas, mostrarCorrectas) {
   }).join("");
 }
 
+function tarjetaNotaHtml(nota, maximo, feedback) {
+  const numNota = Number(nota || 0);
+  const numMax = Math.max(1, Number(maximo || 5));
+  const pct = Math.max(0, Math.min(100, Math.round((numNota / numMax) * 100)));
+  const clase = pct >= 80 ? "alta" : (pct >= 60 ? "media" : "baja");
+  const radio = 26;
+  const circunferencia = 2 * Math.PI * radio;
+  const offset = circunferencia - (pct / 100) * circunferencia;
+
+  return `
+    <div class="nota-box ${clase}">
+      <div class="grade-ring" aria-hidden="true">
+        <svg viewBox="0 0 64 64">
+          <circle class="ring-bg" cx="32" cy="32" r="${radio}"></circle>
+          <circle class="ring-fg" cx="32" cy="32" r="${radio}"
+                  stroke-dasharray="${circunferencia.toFixed(1)}"
+                  stroke-dashoffset="${offset.toFixed(1)}"></circle>
+        </svg>
+        <span>${pct}%</span>
+      </div>
+      <div class="nota-info">
+        <div class="nota-row">
+          <span class="nota">${numNota}</span>
+          <span class="nota-total">/ ${numMax} pts</span>
+        </div>
+        <p>${esc(feedback || "Sin retroalimentación adicional.")}</p>
+      </div>
+    </div>`;
+}
+
+function kpisDocenteHtml(entregas, puntajeMax) {
+  const total = entregas.length;
+  const calificadas = entregas.filter((e) => e.estado === "CALIFICADA");
+  const pendientes = total - calificadas.length;
+
+  let promedio = "—";
+  if (calificadas.length) {
+    const suma = calificadas.reduce((acc, e) => acc + Number(e.nota || 0), 0);
+    promedio = `${(suma / calificadas.length).toFixed(1)} / ${puntajeMax}`;
+  }
+
+  return `
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-label">Entregas recibidas</span>
+        <span class="kpi-val">${total}</span>
+        <span class="kpi-sub">${total === 1 ? "Estudiante entregó" : "Estudiantes entregaron"}</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Estado de revisión</span>
+        <span class="kpi-val">${calificadas.length} / ${total}</span>
+        <span class="kpi-sub">${pendientes === 0 ? "Todo calificado" : `${pendientes} por calificar`}</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Promedio del grupo</span>
+        <span class="kpi-val">${promedio}</span>
+        <span class="kpi-sub">${calificadas.length ? "Sobre entregas calificadas" : "Aún sin notas"}</span>
+      </div>
+    </div>`;
+}
+
 function formularioEntrega(actividad) {
   if (actividad.tipo === "tarea") {
     return `
@@ -760,12 +993,13 @@ function formularioEntrega(actividad) {
       </form>`;
   }
 
+  const totalPreguntas = (actividad.preguntas || []).length;
   const preguntasHtml = (actividad.preguntas || []).map((pregunta, indice) => {
     if (pregunta.tipo === "abierta") {
       return `
         <div class="question">
           <p class="question-text">${indice + 1}. ${esc(pregunta.enunciado)}</p>
-          <textarea name="q${indice}" data-abierta="${indice}" rows="3" placeholder="Tu respuesta"></textarea>
+          <textarea name="q${indice}" data-abierta="${indice}" rows="3" placeholder="Escribe tu respuesta…"></textarea>
         </div>`;
     }
 
@@ -783,6 +1017,13 @@ function formularioEntrega(actividad) {
   }).join("");
 
   return `
+    <div class="quiz-progress">
+      <div class="quiz-progress-top">
+        <span>Progreso de respuestas</span>
+        <span id="quiz-conteo">0 de ${totalPreguntas} respondidas</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="quiz-barra" style="width:0%"></div></div>
+    </div>
     <form id="form-entrega" class="form">
       ${preguntasHtml}
       <button class="btn primary" type="submit">Enviar respuestas</button>
@@ -796,10 +1037,18 @@ async function pintarActividad(cursoId, actividadId) {
   const actividad = datos.actividad;
   const esDocente = datos.rol === "DOCENTE";
 
-  const volver = `<a class="back" href="#/curso/${encodeURIComponent(cursoId)}">${icono("volver")}Volver al curso</a>`;
+  const migas = `
+    <nav class="breadcrumbs" aria-label="Ruta de navegación">
+      <a href="#/panel">Panel</a>
+      <span class="sep">/</span>
+      <a href="#/curso/${encodeURIComponent(cursoId)}">${esc(datos.curso.nombre)}</a>
+      <span class="sep">/</span>
+      <span class="actual">${esc(actividad.titulo)}</span>
+    </nav>`;
+
   const meta = `<div class="meta-row">
-      <span class="badge neutral">${actividad.tipo === "quiz" ? "Quiz" : "Tarea"}</span>
-      <span class="badge neutral">${actividad.puntaje_max} pts</span>
+      <span class="badge primary">${actividad.tipo === "quiz" ? "Quiz interactivo" : "Tarea abierta"}</span>
+      <span class="badge neutral">Puntaje máx: ${actividad.puntaje_max} pts</span>
       <span class="badge neutral">${esc(fmtFecha(actividad.fecha_limite))}</span>
     </div>`;
 
@@ -816,6 +1065,7 @@ async function pintarActividad(cursoId, actividadId) {
                 ${insigniaEstado(entrega.estado)}
                 <span class="summary-nota">${nota} / ${actividad.puntaje_max}</span>
                 <span class="summary-fecha">${esc(fmtCorta(entrega.entregado_en))}</span>
+                <span class="sub-chev">${icono("chevron")}</span>
               </summary>
               <div class="submission-body">
                 ${actividad.tipo === "tarea"
@@ -830,7 +1080,7 @@ async function pintarActividad(cursoId, actividadId) {
                     </label>
                     <label class="field">
                       <span>Retroalimentación</span>
-                      <input name="feedback" value="${esc(entrega.feedback || "")}" placeholder="Comentario para el estudiante">
+                      <input name="feedback" value="${esc(entrega.feedback || "")}" placeholder="Comentario formativo para el estudiante">
                     </label>
                   </div>
                   <button class="btn primary small" type="submit">Guardar calificación</button>
@@ -838,21 +1088,22 @@ async function pintarActividad(cursoId, actividadId) {
               </div>
             </details>`;
         }).join("")
-      : `<div class="empty small"><p>Aún no hay entregas para esta actividad.</p></div>`;
+      : `<div class="empty small"><p>Aún no hay entregas registradas para esta actividad.</p></div>`;
 
     app.innerHTML = layout(
-      `${volver}
+      `${migas}
        <section class="course-head">
          <div>
            <h2>${esc(actividad.titulo)}</h2>
-           <p class="muted">${esc(actividad.descripcion || "Sin descripción")}</p>
+           <p class="muted">${esc(actividad.descripcion || "Sin descripción adicional.")}</p>
            ${meta}
          </div>
-         <div class="stat"><strong>${entregas.length}</strong><span>entregas</span></div>
        </section>
 
+       ${kpisDocenteHtml(entregas, actividad.puntaje_max)}
+
        <section class="card">
-         <div class="card-head"><h3>Entregas</h3><span class="muted">${entregas.length}</span></div>
+         <div class="card-head"><h3>Entregas de estudiantes</h3><span class="badge neutral">${entregas.length}</span></div>
          ${lista}
        </section>`,
       { titulo: actividad.titulo }
@@ -904,15 +1155,11 @@ async function pintarActividad(cursoId, actividadId) {
           ${insigniaEstado(entrega.estado)}
         </div>
         ${calificada
-          ? `<div class="nota-box">
-               <span class="nota">${entrega.nota}</span>
-               <span class="nota-total">/ ${actividad.puntaje_max}</span>
-               <p class="muted">${esc(entrega.feedback || "Sin retroalimentación.")}</p>
-             </div>`
-          : `<p class="muted">Entregaste el ${esc(fmtFecha(entrega.entregado_en))}. Espera la calificación del docente.</p>`}
+          ? tarjetaNotaHtml(entrega.nota, actividad.puntaje_max, entrega.feedback)
+          : `<p class="muted">Entregaste el ${esc(fmtFecha(entrega.entregado_en))}. Tu docente calificará esta actividad pronto.</p>`}
         <div class="revision">
           ${actividad.tipo === "tarea"
-            ? `<div class="review-item"><p class="review-q">Tu respuesta</p><p class="review-a">${esc(entrega.texto || "")}</p></div>`
+            ? `<div class="review-item"><p class="review-q">Tu respuesta enviada</p><p class="review-a">${esc(entrega.texto || "")}</p></div>`
             : revision(actividad, entrega.respuestas, calificada)}
         </div>
       </section>`;
@@ -930,11 +1177,11 @@ async function pintarActividad(cursoId, actividadId) {
   }
 
   app.innerHTML = layout(
-    `${volver}
+    `${migas}
      <section class="course-head">
        <div>
          <h2>${esc(actividad.titulo)}</h2>
-         <p class="muted">${esc(actividad.descripcion || "Sin descripción")}</p>
+         <p class="muted">${esc(actividad.descripcion || "Sin descripción adicional.")}</p>
          ${meta}
        </div>
      </section>
@@ -947,9 +1194,31 @@ async function pintarActividad(cursoId, actividadId) {
   const formulario = document.getElementById("form-entrega");
   if (!formulario) return;
 
+  if (actividad.tipo === "quiz") {
+    const totalP = (actividad.preguntas || []).length || 1;
+    const actualizarProgresoQuiz = () => {
+      const fd = new FormData(formulario);
+      let contestadas = 0;
+      (actividad.preguntas || []).forEach((_, idx) => {
+        const v = fd.get(`q${idx}`);
+        if (v !== null && String(v).trim() !== "") contestadas += 1;
+      });
+      const pct = Math.round((contestadas / totalP) * 100);
+      const conteoEl = document.getElementById("quiz-conteo");
+      const barraEl = document.getElementById("quiz-barra");
+      if (conteoEl) conteoEl.textContent = `${contestadas} de ${totalP} respondidas`;
+      if (barraEl) {
+        barraEl.style.width = `${pct}%`;
+        barraEl.classList.toggle("success", contestadas === totalP);
+      }
+    };
+    formulario.addEventListener("change", actualizarProgresoQuiz);
+    formulario.addEventListener("input", actualizarProgresoQuiz);
+  }
+
   formulario.onsubmit = async (evento) => {
     evento.preventDefault();
-    const boton = formulario.querySelector("button");
+    const boton = formulario.querySelector("button[type=submit]");
     const datosFormulario = new FormData(formulario);
     const respuestas = [];
     let texto = "";
@@ -957,9 +1226,9 @@ async function pintarActividad(cursoId, actividadId) {
     if (actividad.tipo === "tarea") {
       texto = String(datosFormulario.get("texto") || "");
     } else {
-      (actividad.preguntas || []).forEach((pregunta, indice) => {
+      (actividad.preguntas || []).forEach((_, indice) => {
         const valor = datosFormulario.get(`q${indice}`);
-        if (valor !== null && valor !== "") {
+        if (valor !== null && String(valor).trim() !== "") {
           respuestas.push({ indice, valor: String(valor) });
         }
       });
@@ -978,7 +1247,7 @@ async function pintarActividad(cursoId, actividadId) {
     } catch (excepcion) {
       toast(excepcion.message, "error");
       boton.disabled = false;
-      boton.textContent = "Enviar";
+      boton.textContent = actividad.tipo === "quiz" ? "Enviar respuestas" : "Enviar tarea";
     }
   };
 }
@@ -1016,6 +1285,8 @@ async function render() {
 }
 
 async function iniciar() {
+  verificarSaludApi();
+
   if (Api.haySesion()) {
     try {
       const { usuario } = await Api.pedir("/auth/me");
