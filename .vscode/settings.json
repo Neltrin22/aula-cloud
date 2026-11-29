@@ -1,0 +1,14 @@
+{
+  "yaml.customTags": [
+    "!Base64 scalar",
+    "!Equals sequence",
+    "!GetAZs scalar",
+    "!GetAtt scalar",
+    "!GetAtt sequence",
+    "!If sequence",
+    "!Not sequence",
+    "!Ref scalar",
+    "!Select sequence",
+    "!Sub scalar"
+  ]
+}
