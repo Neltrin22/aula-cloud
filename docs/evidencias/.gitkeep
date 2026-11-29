@@ -1,6 +1,6 @@
 # Carpeta de evidencias
 #
-# Guarda aquí las capturas con nombres descriptivos:
+# Guarda aquí las capturas con los mismos nombres referenciados en docs/documento-tecnico.md:
 #   01-login.png
 #   02-panel-docente.png
 #   03-curso-codigo.png
@@ -12,4 +12,4 @@
 #   09-cloudfront-s3.png
 #   10-ec2-vpc.png
 #   11-cloudwatch.png
-#   12-presupuesto.png
+#   12-pricing-calculator.png
