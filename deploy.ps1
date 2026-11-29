@@ -35,14 +35,35 @@ aws cloudformation package `
   --s3-bucket $BucketArtefactos `
   --output-template-file infra\packaged.yaml `
   --region $Region
+if ($LASTEXITCODE -ne 0) { throw "Falló 'aws cloudformation package'." }
+
+$ParametrosRaw = Get-Content "infra\parametros.json" -Raw | ConvertFrom-Json
+$Overrides = @()
+if ($ParametrosRaw.Parameters) {
+  $ParametrosRaw = $ParametrosRaw.Parameters
+}
+foreach ($prop in $ParametrosRaw.PSObject.Properties) {
+  if ($null -ne $prop.Value -and "$($prop.Value)" -ne "") {
+    $Overrides += "$($prop.Name)=$($prop.Value)"
+  }
+}
 
 Write-Host "==> Desplegando pila '$StackName'..." -ForegroundColor Cyan
-aws cloudformation deploy `
-  --template-file infra\packaged.yaml `
-  --stack-name $StackName `
-  --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND `
-  --region $Region `
-  --parameter-overrides file://infra/parametros.json
+if ($Overrides.Count -gt 0) {
+  aws cloudformation deploy `
+    --template-file infra\packaged.yaml `
+    --stack-name $StackName `
+    --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND `
+    --region $Region `
+    --parameter-overrides $Overrides
+} else {
+  aws cloudformation deploy `
+    --template-file infra\packaged.yaml `
+    --stack-name $StackName `
+    --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND `
+    --region $Region
+}
+if ($LASTEXITCODE -ne 0) { throw "Falló 'aws cloudformation deploy'." }
 
 Write-Host "==> Leyendo salidas de la pila..." -ForegroundColor Cyan
 $ApiUrl = (aws cloudformation describe-stacks --stack-name $StackName --region $Region --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text).Trim()
