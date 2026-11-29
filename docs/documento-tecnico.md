@@ -1,12 +1,12 @@
 # Aula Cloud — Plataforma educativa serverless sobre AWS
 
-**Curso:** Cloud Computing  
-**Docente:** Juan Pablo Arango  
-**Integrantes:** [Nombre 1], [Nombre 2], [Nombre 3]  
-**Universidad de Antioquia — 2026**  
-**Repositorio:** [URL del repo]  
-**Video demostrativo:** [URL del video]  
-**Sitio desplegado:** [URL de CloudFront]  
+**Curso:** Cloud Computing
+**Docente:** Juan Pablo Arango
+**Integrantes:** Daniela Vela Velasquez, Andrés David Ocampo, Nelson Alcides Puerta
+**Universidad de Antioquia — 2026**
+**Repositorio:** https://github.com/Neltrin22/aula-cloud.git
+**Video:** [URL del video]
+**Sitio:** https://dp23rws7107ke.cloudfront.net/#/login
 
 ---
 
