@@ -2,11 +2,11 @@
 
 **Curso:** Cloud Computing
 **Docente:** Juan Pablo Arango
-**Integrantes:** [Nombre 1], [Nombre 2], [Nombre 3]
+**Integrantes:** Daniela Vela Velasquez, Andrés David Ocampo, Nelson Alcides Puerta
 **Universidad de Antioquia — 2026**
-**Repositorio:** [URL del repo]
+**Repositorio:** https://github.com/Neltrin22/aula-cloud.git
 **Video:** [URL del video]
-**Sitio:** [URL de CloudFront]
+**Sitio:** https://dp23rws7107ke.cloudfront.net/#/login
 
 ---
 
