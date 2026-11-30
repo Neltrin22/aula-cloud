@@ -5,7 +5,7 @@
 **Integrantes:** Daniela Vela Velasquez, Andrés David Ocampo, Nelson Alcides Puerta
 **Universidad de Antioquia — 2026**
 **Repositorio:** https://github.com/Neltrin22/aula-cloud.git
-**Video:** [URL del video]
+**Video:** https://youtu.be/pZSYP12pOKQ
 **Sitio:** https://dp23rws7107ke.cloudfront.net/#/login
 
 ---
